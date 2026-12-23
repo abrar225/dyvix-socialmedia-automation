@@ -1,29 +1,53 @@
-<img src=".github/project-cover.svg" width="100%" alt="Dyvix social publishing automation">
+<img src=".github/project-cover.svg" width="100%" alt="Dyvix Publisher, with a post moving from research to publishing after a person approves it">
 
-[Pipeline](core/) · [Runner](run_automation.py) · [Verification](verify_pipeline.py)
+# Dyvix Publisher
 
-## Editorial workflow
+A pipeline that researches a topic, writes Instagram and Facebook posts, makes a portrait image, and then waits for a person to approve the result.
 
-Dyvix prepares Instagram and Facebook drafts, generates a portrait visual and routes the package through human review before publishing.
+[Pipeline](core/) · [Command](run_automation.py) · [Checks](verify_pipeline.py)
 
 ```mermaid
-flowchart TD
-    A[Research sources] --> B[Prepare social drafts]
-    B --> C[Create portrait visual]
-    C --> D{Editorial review}
-    D -->|Revise| B
-    D -->|Approve| E[Publish approved content]
-    E --> F[Record outcome]
+flowchart LR
+    A[Research] --> B[Write] --> C[Make the image] --> D{Your review}
+    D -->|Change it| B
+    D -->|Approve| E[Publish] --> F[Log the result]
 ```
 
-## Development
+## Run it
 
-1. Create an isolated Python environment and install [the dependencies](requirements.txt) with `python -m pip install -r requirements.txt`.
-2. Install Chromium with `python -m playwright install chromium` for the browser-based publishing step.
-3. Review [the runner](run_automation.py) and [diagnostic checks](verify_pipeline.py) before connecting providers. Set credentials in the runtime environment. Keep browser sessions and delivery details outside source control.
+You need Python 3.10 or newer.
 
-## Operating the pipeline
+```bash
+git clone https://github.com/abrar225/dyvix-socialmedia-automation.git
+cd dyvix-socialmedia-automation
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+playwright install chromium
+cp .env.example .env
+```
 
-Use a test workspace for draft generation. Review copy, media, sources and the destination account together. A rejected draft returns for revision. Check the previous run’s outcome before retrying a publish operation to avoid duplicates.
+Add your keys to `.env`, then draft a post and open the review page:
 
-For scheduling, use the runner from an environment with the project dependencies installed. Keep host-specific paths and account configuration in the scheduler.
+```bash
+python run_automation.py --mode generate --query "your topic"
+python run_automation.py --mode review-server
+```
+
+The review page opens on port 5050. Once you approve a post, `--mode publish` sends it.
+
+> [!WARNING]
+> `--mode full` and `--auto-publish` post straight away, without a review.
+
+## How each step works
+
+| Step | File | Uses |
+|---|---|---|
+| Research | [`research.py`](core/research.py) | Tavily and Firecrawl |
+| Writing | [`copywriter.py`](core/copywriter.py) | Gemini, with NVIDIA as a fallback |
+| Image | [`visual_card.py`](core/visual_card.py) | A drawn 1080 × 1350 card, or an AI image |
+| Notification | [`notifier.py`](core/notifier.py) | Email through Resend |
+| Review | [`review_server.py`](core/review_server.py) | A local web page |
+| Publishing | [`publisher.py`](core/publisher.py) | A signed-in browser, or an n8n webhook |
+
+Browser publishing depends on how Instagram and Facebook look that day, so check the log before you retry, or you may post twice. Keep `.env` and `.auth/` private.
